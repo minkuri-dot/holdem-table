@@ -262,5 +262,5 @@ class Table {
   destroy() { clearTimeout(this.timer); this.onChange = null; }
 }
 
-const API = { Table, best, eval5, MAX, randomHex };
+const API = { Table, best, eval5, equity, MAX, randomHex };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else globalThis.HoldemEngine = API;
