@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>텍사스 홀덤</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 늦은 밤 카드룸 — 조용하고 진지한 한 판
+   IDEA: 실제 포커 테이블 — 마호가니 레일, 펠트, 칩, 딜러 버튼
+   PICTURE: 테이블 그 자체가 화면의 주인공, 그 아래 액션 버튼
+   COLOUR and TYPE: 펠트 그린 + 마호가니 + 칩 레드 + 아이보리 카드 / Black Han Sans + Noto Sans KR, 카드 숫자는 DM Serif
+   LAYOUT: 제목 한 줄, 테이블, 컨트롤, 로그 — 600px 이하에서는 봇 3명이 위쪽 한 줄 */
+:root{color-scheme:dark;--bg:#120d0a;--ink:#f1ebe0;--mute:#b5a998;--felt:#13704a;--felt2:#0b4a31;--rail:#4b2a1a;--red:#e0384a;--ivory:#f7f2e7;--gold:#e9d9a6;--cw:clamp(36px,6.4vw,62px)}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0%,#2a1a12,var(--bg) 70%);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.wrap{max-width:1100px;margin:0 auto;padding:16px max(3vw,12px) 40px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px;margin-bottom:12px}
+h1{font:400 clamp(28px,4vw,40px)/1.05 "Black Han Sans",sans-serif;margin:0;letter-spacing:.01em}
+.meta{color:var(--mute);font-size:14px;display:flex;gap:14px;flex-wrap:wrap}
+.meta b{color:var(--ink);font-weight:500;white-space:nowrap}
+header .sp{flex:1}
+button{font:inherit;font-size:16px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid #ffffff2a;background:#2a1f19;color:var(--ink);cursor:pointer;white-space:nowrap}
+button:hover{background:#3a2b22}button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.table{position:relative;aspect-ratio:16/8.6;border-radius:999px;background:radial-gradient(ellipse at 50% 40%,var(--felt),var(--felt2) 75%);border:clamp(10px,1.8vw,20px) solid var(--rail);box-shadow:inset 0 0 0 3px #00000040,inset 0 10px 40px #00000070,0 0 0 2px #7a4a2e,0 24px 60px #000a}
+.table::after{content:"";position:absolute;inset:11%;border:2px solid #ffffff14;border-radius:999px;pointer-events:none}
+.center{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:1}
+.pot{font-weight:700;background:#00000050;border-radius:999px;padding:2px 14px;font-size:15px;white-space:nowrap}
+.cards{display:flex;gap:5px}
+.card{width:var(--cw);height:calc(var(--cw)*1.4);border-radius:calc(var(--cw)*.11);background:var(--ivory);color:#1b1b1f;box-shadow:0 2px 0 #0003,0 4px 10px #0005;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;font-family:"DM Serif Display",Georgia,serif;position:relative}
+.card .r{font-size:calc(var(--cw)*.46)}.card .s{font-size:calc(var(--cw)*.4)}
+.card.red{color:#c8102e}
+.card.back{background:repeating-linear-gradient(45deg,#8e1b28 0 4px,#a8263a 4px 8px);border:3px solid var(--ivory)}
+.card.slot{background:#ffffff10;box-shadow:inset 0 0 0 1px #ffffff26}
+.card.dim{filter:brightness(.55)}
+.card.hi{box-shadow:0 0 0 3px var(--gold),0 4px 12px #0007;transform:translateY(-4px)}
+.deal{animation:deal .35s ease-out both}
+@keyframes deal{from{transform:translateY(-18px) rotate(-8deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.deal{animation:none}}
+.seat{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:2;width:max-content}
+.seat .cards .card{--cw:clamp(32px,5vw,50px)}
+.plate{background:#0d0907e6;border:1px solid #ffffff22;border-radius:12px;padding:4px 12px;text-align:center;min-width:96px;position:relative}
+.plate .n{font-weight:700;font-size:14px}.plate .c{font-size:14px;color:var(--gold);white-space:nowrap}
+.seat.turn .plate{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 0 18px #e9d9a688}
+.seat.fold{opacity:.45}
+.seat.win .plate{background:var(--red);border-color:var(--ivory)}
+.tag{font-size:13px;background:#00000066;border-radius:999px;padding:1px 10px;white-space:nowrap;min-height:21px}
+.tag:empty{visibility:hidden}
+.bet{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;white-space:nowrap}
+.bet::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--red);box-shadow:inset 0 0 0 3px var(--ivory),inset 0 0 0 5px var(--red)}
+.btn-d{position:absolute;top:-10px;right:-12px;width:24px;height:24px;border-radius:50%;background:var(--ivory);color:#111;font:700 12px/24px sans-serif;box-shadow:0 2px 4px #0008}
+.s0{left:50%;top:84%}.s1{left:10%;top:47%}.s2{left:50%;top:17%}.s3{left:90%;top:47%}
+.panel{margin-top:22px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+.box{background:#1c1410;border:1px solid #ffffff18;border-radius:14px;padding:14px}
+#info{color:var(--mute);font-size:15px;margin-bottom:10px;min-height:24px}
+#info b{color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#bF{background:#3b1c1c}#bR{background:var(--red);border-color:var(--red);font-weight:700}#bC{font-weight:700}
+.raise{margin-top:12px}
+input[type=range]{flex:1 1 180px;accent-color:var(--red);height:44px}
+#amt{font-weight:700;font-size:18px;min-width:72px;text-align:right;font-variant-numeric:tabular-nums}
+.raise button{padding:0 12px;font-size:14px}
+#res{font-size:17px;margin:0 0 12px}
+#log{list-style:none;margin:0;padding:0;font-size:13px;color:var(--mute);max-height:220px;overflow-y:auto}
+#log li{padding:2px 0;border-bottom:1px solid #ffffff0d}#log li.h{color:var(--gold);font-weight:500}
+.keys{font-size:13px;color:var(--mute);margin-top:10px}
+[hidden]{display:none!important}
+@media(max-width:600px){
+ .table{aspect-ratio:3/4;border-radius:44% / 34%}
+ .s1{left:20%;top:19%}.s2{left:50%;top:15%}.s3{left:80%;top:19%}.s0{top:83%}
+ .center{top:52%}
+ .panel{grid-template-columns:1fr}
+ .plate{min-width:0;padding:3px 8px}
+ .btn-d{right:auto;left:-14px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+ <h1>텍사스 홀덤</h1>
+ <div class="meta"><span>핸드 <b id="hNo">-</b></span><span>블라인드 <b id="blind">-</b></span><span>노리밋 · 봇 3명</span></div>
+ <span class="sp"></span>
+ <button id="bNew">새 게임</button>
+</header>
+<div class="table" id="tbl">
+ <div class="center"><div class="pot" id="pot">팟 0</div><div class="cards" id="board"></div></div>
+ <div id="seats"></div>
+</div>
+<div class="panel">
+ <div class="box">
+  <div id="info"></div>
+  <div id="act">
+   <div class="row"><button id="bF">폴드</button><button id="bC">체크</button><button id="bR">레이즈</button></div>
+   <div class="row raise" id="rz"><input type="range" id="rng" aria-label="레이즈 금액"><output id="amt"></output>
+    <button data-p="min">최소</button><button data-p="half">½ 팟</button><button data-p="pot">팟</button><button data-p="all">올인</button></div>
+   <div class="keys">단축키: F 폴드 · C 체크/콜 · R 레이즈 · ←/→ 금액 조절</div>
+  </div>
+  <div id="end" hidden><p id="res"></p><button id="bNext">다음 핸드 (Enter)</button></div>
+ </div>
+ <div class="box"><ul id="log"></ul></div>
+</div>
+</div>
+<script>
+{
+const SU=['♠','♥','♦','♣'],RN={10:'10',11:'J',12:'Q',13:'K',14:'A'};
+const CAT=['하이카드','원페어','투페어','트리플','스트레이트','플러시','풀하우스','포카드','스트레이트 플러시'];
+const BL=[[10,20],[15,30],[25,50],[50,100],[75,150],[100,200],[150,300],[200,400],[300,600],[500,1000],[1000,2000]];
+const NAMES=['나','민준','서연','지호'],AGG=[1,1.25,0.8,1.05],START=1000;
+const $=id=>document.getElementById(id);
+const rn=r=>RN[r]||String(r);
+const cid=c=>c.r*4+c.s;
+const fullDeck=()=>{const d=[];for(let r=2;r<=14;r++)for(let s=0;s<4;s++)d.push({r,s});return d};
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+function eval5(c){
+ const rs=c.map(x=>x.r).sort((a,b)=>b-a),fl=c.every(x=>x.s===c[0].s),u=[...new Set(rs)];
+ let st=0;if(u.length===5){if(u[0]-u[4]===4)st=u[0];else if(u[0]===14&&u[1]===5)st=5}
+ const cnt={};rs.forEach(r=>cnt[r]=(cnt[r]||0)+1);
+ const g=Object.entries(cnt).map(([r,n])=>[+r,n]).sort((a,b)=>b[1]-a[1]||b[0]-a[0]),k0=g.map(x=>x[0]);
+ let cat,k;
+ if(st&&fl){cat=8;k=[st]}else if(g[0][1]===4){cat=7;k=k0}else if(g[0][1]===3&&g[1][1]===2){cat=6;k=k0}
+ else if(fl){cat=5;k=rs}else if(st){cat=4;k=[st]}else if(g[0][1]===3){cat=3;k=k0}
+ else if(g[0][1]===2&&g[1][1]===2){cat=2;k=k0}else if(g[0][1]===2){cat=1;k=k0}else{cat=0;k=rs}
+ let v=cat;for(let i=0;i<5;i++)v=v*15+(k[i]||0);return v;
+}
+const CMB={};
+function combos(n){if(CMB[n])return CMB[n];const o=[],rec=(s,a)=>{if(a.length===5){o.push(a.slice());return}for(let i=s;i<n;i++){a.push(i);rec(i+1,a);a.pop()}};rec(0,[]);return CMB[n]=o}
+function best(cards){let bv=-1,bc=null;for(const ix of combos(cards.length)){const h=ix.map(i=>cards[i]),v=eval5(h);if(v>bv){bv=v;bc=h}}return{v:bv,cards:bc,name:CAT[Math.floor(bv/759375)]}}
+function equity(hand,bd,nOpp,iters){
+ const used=new Set(hand.concat(bd).map(cid)),rest=fullDeck().filter(c=>!used.has(cid(c))),need=5-bd.length+2*nOpp;
+ let win=0;
+ for(let t=0;t<iters;t++){
+  for(let i=0;i<need;i++){const j=i+Math.floor(Math.random()*(rest.length-i));[rest[i],rest[j]]=[rest[j],rest[i]]}
+  const b=bd.concat(rest.slice(0,5-bd.length)),me=best(hand.concat(b)).v;let k=5-bd.length,res=1;
+  for(let o=0;o<nOpp;o++){const v=best([rest[k],rest[k+1]].concat(b)).v;k+=2;if(v>me){res=0;break}if(v===me)res=.5}
+  win+=res;
+ }
+ return win/iters;
+}
+
+let P=[],dealer=-1,board=[],deck=[],cur=-1,curBet=0,minRaise=20,sb=10,bb=20,handNo=0,street=0,shown=0,timer=null,done=true;
+const live=p=>!p.out,canAct=p=>!p.out&&!p.folded&&!p.allIn;
+const potTotal=()=>P.reduce((a,p)=>a+p.total,0);
+function nextIdx(i,f){for(let k=1;k<=P.length;k++){const j=(i+k)%P.length;if(f(P[j]))return j}return -1}
+function log(t,h){const li=document.createElement('li');li.textContent=t;if(h)li.className='h';$('log').prepend(li);while($('log').children.length>80)$('log').lastChild.remove()}
+function put(p,a){a=Math.min(a,p.chips);p.chips-=a;p.bet+=a;p.total+=a;if(p.chips===0)p.allIn=true}
+
+function newGame(){
+ clearTimeout(timer);
+ P=NAMES.map((n,i)=>({name:n,human:i===0,agg:AGG[i],chips:START,out:false,hand:[],bet:0,total:0}));
+ dealer=Math.floor(Math.random()*4)-1;handNo=0;$('log').innerHTML='';log('새 게임 시작 — 각자 '+START+'칩',1);newHand();
+}
+function newHand(){
+ clearTimeout(timer);
+ P.forEach(p=>{if(p.chips<=0&&!p.out){p.out=true;if(handNo)log(p.name+' 탈락',1)}});
+ if(P[0].out)return gameEnd('칩을 모두 잃었습니다. 새 게임으로 다시 도전하세요.');
+ if(P.filter(live).length===1)return gameEnd('우승! 테이블의 모든 칩을 차지했습니다.');
+ handNo++;[sb,bb]=BL[Math.min(BL.length-1,Math.floor((handNo-1)/10))];
+ if(handNo>1&&(handNo-1)%10===0)log('블라인드 인상: '+sb+'/'+bb,1);
+ deck=shuffle(fullDeck());board=[];street=0;shown=0;done=false;
+ P.forEach(p=>Object.assign(p,{hand:[],bet:0,total:0,folded:p.out,allIn:false,acted:false,last:'',win:false,res:null}));
+ dealer=nextIdx(dealer<0?P.length-1:dealer,live);
+ const n=P.filter(live).length,sI=n===2?dealer:nextIdx(dealer,live),bI=nextIdx(sI,live);
+ put(P[sI],sb);P[sI].last='SB';put(P[bI],bb);P[bI].last='BB';
+ for(let r=0;r<2;r++){let i=dealer;do{i=nextIdx(i,live);P[i].hand.push(deck.pop())}while(i!==dealer)}
+ curBet=bb;minRaise=bb;cur=nextIdx(bI,canAct);
+ log('— 핸드 #'+handNo+' · 딜러 '+P[dealer].name+' —',1);
+ $('end').hidden=true;step();
+}
+function roundDone(){const a=P.filter(canAct);return a.every(p=>p.bet===curBet&&(p.acted||a.length===1))}
+function step(){
+ if(P.filter(p=>!p.folded).length===1)return finish();
+ if(roundDone())return endStreet();
+ render();
+ const p=P[cur];
+ if(p.human){showControls();return}
+ setControls(false);$('info').innerHTML='<b>'+p.name+'</b> 생각 중…';
+ timer=setTimeout(()=>botAct(p),window.__fast?0:700);
+}
+function doAct(p,type,to){
+ const toCall=curBet-p.bet,before=curBet;
+ if(type==='fold'){p.folded=true;p.last='폴드';log(p.name+': 폴드')}
+ else if(type==='call'){put(p,toCall);p.last=toCall===0?'체크':p.allIn?'올인':'콜 '+(p.bet);log(p.name+': '+(toCall===0?'체크':'콜 '+p.bet+(p.allIn?' (올인)':'')))}
+ else{
+  to=Math.min(to,p.bet+p.chips);put(p,to-p.bet);const inc=p.bet-curBet;
+  if(inc>=minRaise){minRaise=inc;P.forEach(q=>{if(q!==p)q.acted=false})}
+  curBet=Math.max(curBet,p.bet);
+  p.last=p.allIn?'올인 '+p.bet:(before===0?'벳 ':'레이즈 ')+p.bet;log(p.name+': '+p.last);
+ }
+ p.acted=true;cur=nextIdx(P.indexOf(p),canAct);step();
+}
+function endStreet(){
+ P.forEach(p=>{p.bet=0;p.acted=false;if(canAct(p))p.last=''});curBet=0;minRaise=bb;
+ if(street===3)return showdown();
+ street++;
+ if(street===1)board.push(deck.pop(),deck.pop(),deck.pop());else board.push(deck.pop());
+ log(['','플랍','턴','리버'][street]+': '+board.map(fmt).join(' '));
+ cur=nextIdx(dealer,canAct);
+ if(P.filter(canAct).length<=1){render();setControls(false);$('info').textContent='올인 — 남은 카드를 공개합니다';timer=setTimeout(endStreet,window.__fast?0:1100);return}
+ step();
+}
+const fmt=c=>rn(c.r)+SU[c.s];
+function award(ws,amt){const sh=Math.floor(amt/ws.length);let rem=amt-sh*ws.length;ws.forEach(w=>{const a=sh+(rem-->0?1:0);w.chips+=a;w.won=(w.won||0)+a;w.win=true})}
+function finish(){
+ const w=P.find(p=>!p.folded);w.won=0;award([w],potTotal());
+ log(w.name+' 팟 '+w.won+' 획득',1);endHand(w.name+'이(가) 팟 '+w.won+'을 가져갑니다.');
+}
+function showdown(){
+ street=4;const con=P.filter(p=>!p.folded);
+ con.forEach(p=>{p.res=best(p.hand.concat(board));p.won=0;p.last=p.res.name;log(p.name+': '+p.hand.map(fmt).join(' ')+' — '+p.res.name)});
+ const lv=[...new Set(P.map(p=>p.total).filter(t=>t>0))].sort((a,b)=>a-b);let prev=0;
+ for(const L of lv){
+  let amt=0;P.forEach(p=>amt+=Math.max(0,Math.min(p.total,L)-prev));prev=L;
+  let el=con.filter(p=>p.total>=L);if(!el.length)el=con;
+  const top=Math.max(...el.map(p=>p.res.v));award(el.filter(p=>p.res.v===top),amt);
+ }
+ const ws=con.filter(p=>p.win),msg=ws.map(p=>p.name+' +'+p.won+' ('+p.res.name+')').join(', ');
+ log('쇼다운 — '+msg,1);endHand('쇼다운: '+msg);
+}
+function endHand(msg){done=true;cur=-1;render();setControls(false);$('info').textContent='';$('act').hidden=true;$('end').hidden=false;$('res').textContent=msg;$('bNext').textContent='다음 핸드 (Enter)';$('bNext').focus({preventScroll:true})}
+function gameEnd(msg){done=true;cur=-1;render();$('act').hidden=true;$('end').hidden=false;$('res').textContent=msg;$('bNext').textContent='새 게임 (Enter)';log(msg,1)}
+
+function botAct(p){
+ const toCall=curBet-p.bet,opp=P.filter(q=>!q.folded&&q!==p).length,pot=potTotal();
+ let eq=equity(p.hand,board,opp,window.__fast?40:260);
+ eq*=1-.25*Math.min(1,toCall/Math.max(pot,1));
+ const fair=1/(opp+1),str=eq/fair,odds=toCall/(pot+toCall),r=Math.random(),a=p.agg,stack=p.bet+p.chips;
+ const size=f=>{const raw=curBet+Math.max(minRaise,(pot+toCall)*f);return Math.min(stack,Math.round(raw/sb)*sb)};
+ if(toCall===0){
+  if(str>2.2&&r<.15*a)return doAct(p,'raise',stack);
+  if((str>1.35&&r<.65*a)||r<.07*a)return doAct(p,'raise',size(.45+Math.random()*.5));
+  return doAct(p,'call');
+ }
+ if(eq<odds*.95&&!(r<.04*a)&&toCall>bb/2)return doAct(p,'fold');
+ if(stack>curBet){
+  if(str>2.4&&r<.25*a)return doAct(p,'raise',stack);
+  if(str>1.6&&r<.45*a)return doAct(p,'raise',size(.6+Math.random()*.5));
+ }
+ doAct(p,'call');
+}
+
+const card=(c,cls='')=>c?'<div class="card '+(c.s===1||c.s===2?'red ':'')+cls+'"><span class="r">'+rn(c.r)+'</span><span class="s">'+SU[c.s]+'</span></div>':'<div class="card back '+cls+'"></div>';
+function render(){
+ $('hNo').textContent=handNo||'-';$('blind').textContent=sb+'/'+bb;$('pot').textContent='팟 '+potTotal().toLocaleString();
+ const wins=new Set();P.filter(p=>p.win&&p.res).forEach(p=>p.res.cards.forEach(c=>wins.add(cid(c))));
+ let bh='';for(let i=0;i<5;i++){const c=board[i];bh+=c?card(c,(i>=shown?'deal ':'')+(street===4&&wins.has(cid(c))?'hi':'')):'<div class="card slot"></div>'}
+ $('board').innerHTML=bh;shown=board.length;
+ $('seats').innerHTML=P.map((p,i)=>{
+  const reveal=p.human||(street===4&&!p.folded);
+  const cs=p.out?'':p.hand.map(c=>reveal?card(c,(p.folded?'dim ':'')+(street===4&&p.win&&wins.has(cid(c))?'hi':'')):card(null)).join('');
+  return '<div class="seat s'+i+(i===cur?' turn':'')+(p.folded&&!p.out?' fold':'')+(p.win?' win':'')+'"'+(p.out?' style="opacity:.3"':'')+'>'
+  +(i===0?'':'<div class="cards">'+cs+'</div>')
+  +'<div class="plate">'+(i===dealer&&!p.out?'<span class="btn-d">D</span>':'')+'<div class="n">'+p.name+'</div><div class="c">'+(p.out?'탈락':p.chips.toLocaleString())+'</div></div>'
+  +'<div class="tag">'+(p.bet?'<span class="bet">'+p.bet+'</span> ':'')+(p.last&&!/^(SB|BB)$/.test(p.last)?p.last:'')+'</div>'
+  +(i===0?'<div class="cards">'+cs+'</div>':'')+'</div>'}).join('');
+}
+function setControls(on){['bF','bC','bR','rng'].forEach(id=>$(id).disabled=!on);document.querySelectorAll('.raise button').forEach(b=>b.disabled=!on)}
+function bounds(){const p=P[0],toCall=curBet-p.bet,max=p.bet+p.chips,min=Math.min(max,curBet+minRaise);return{p,toCall,max,min,pot:potTotal()}}
+function showControls(){
+ const{p,toCall,max,min}=bounds();$('act').hidden=false;$('end').hidden=true;setControls(true);
+ $('bC').textContent=toCall===0?'체크':toCall>=p.chips?'올인 콜 '+p.chips:'콜 '+toCall;
+ const canRaise=max>curBet&&P.some(q=>q!==p&&canAct(q));
+ $('rz').hidden=!canRaise;$('bR').hidden=!canRaise;
+ $('rng').min=min;$('rng').max=max;$('rng').step=Math.min(sb,Math.max(1,max-min));$('rng').value=min;upd();
+ const hn=board.length>=3?' · 현재 <b>'+best(p.hand.concat(board)).name+'</b>':'';
+ $('info').innerHTML='<b>내 차례</b> · 콜 금액 '+toCall+hn;
+}
+function upd(){const v=+$('rng').value,{max}=bounds();$('amt').textContent=v.toLocaleString();$('bR').textContent=(v>=max?'올인 ':curBet===0?'벳 ':'레이즈 ')+v.toLocaleString()}
+function preset(k){const{toCall,max,min,pot}=bounds();let v={min,half:curBet+Math.round((pot+toCall)/2),pot:curBet+pot+toCall,all:max}[k];$('rng').value=Math.max(min,Math.min(max,v));upd()}
+const humanTurn=()=>!done&&cur===0&&!$('bC').disabled;
+$('bF').onclick=()=>humanTurn()&&doAct(P[0],'fold');
+$('bC').onclick=()=>humanTurn()&&doAct(P[0],'call');
+$('bR').onclick=()=>humanTurn()&&doAct(P[0],'raise',+$('rng').value);
+$('rng').oninput=upd;
+document.querySelectorAll('.raise button').forEach(b=>b.onclick=()=>preset(b.dataset.p));
+$('bNext').onclick=()=>{if(P[0].out||P.filter(live).length<=1)newGame();else newHand()};
+$('bNew').onclick=newGame;
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='INPUT'&&e.key.length>1)return;
+ const k=e.key.toLowerCase();
+ if(done&&k==='enter'&&!$('end').hidden){e.preventDefault();$('bNext').click();return}
+ if(!humanTurn())return;
+ if(k==='f')$('bF').click();else if(k==='c')$('bC').click();else if(k==='r'&&!$('bR').hidden)$('bR').click();
+ else if(k==='arrowright'||k==='arrowleft'){const r=$('rng');r.value=+r.value+(k==='arrowright'?1:-1)*bb;upd()}
+});
+window.__holdem=()=>({P,board,street,cur,done});
+newGame();
+}
+</script>
+</body>
+</html>
