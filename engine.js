@@ -259,6 +259,29 @@ class Table {
     if (p && live(p) && p.hand.length) v.myHand = this.board.length >= 3 ? best(p.hand.concat(this.board)).name : null;
     return v;
   }
+  // 방장 이어받기용: 게임 전체 상태를 직렬화/복원한다 (타이머는 복원 후 resume()으로 다시 건다)
+  snapshot() {
+    const o = {};
+    for (const k of ['code', 'seats', 'phase', 'handNo', 'dealer', 'board', 'deck', 'cur', 'curBet', 'minRaise', 'sb', 'bb', 'street', 'log', 'result', 'startChips', 'turnSecs', 'host']) o[k] = this[k];
+    o.nextIn = this.phase === 'between' ? Math.max(0, this.nextAt - Date.now()) : 0;
+    return JSON.parse(JSON.stringify(o));
+  }
+  static restore(s, onChange, opts) {
+    const t = new Table(s.code, onChange, opts), { nextIn, ...rest } = s;
+    Object.assign(t, rest); t.nextAt = Date.now() + (nextIn || 0); t.deadline = 0;
+    return t;
+  }
+  resume() {
+    clearTimeout(this.timer);
+    if (this.phase === 'hand') {
+      if (this.cur >= 0 && this.seats[this.cur]) return this.step();
+      this.timer = setTimeout(() => this.endStreet(), this.delay(1300));
+    } else if (this.phase === 'between') {
+      const ms = Math.min(8000, Math.max(1500, this.nextAt - Date.now())); this.nextAt = Date.now() + ms;
+      this.timer = setTimeout(() => this.newHand(), this.delay(ms));
+    }
+    this.changed();
+  }
   destroy() { clearTimeout(this.timer); this.onChange = null; }
 }
 

@@ -167,7 +167,7 @@ input[type=range]{flex:1 1 180px;accent-color:var(--red);padding:0;border:0;back
 <script src="engine.js"></script>
 <script>
 {
-const SU=['♠','♥','♦','♣'],RN={10:'10',11:'J',12:'Q',13:'K',14:'A'},MAX=6,PREFIX='holdem-tbl-v1-',HOST_ID='host';
+const SU=['♠','♥','♦','♣'],RN={10:'10',11:'J',12:'Q',13:'K',14:'A'},MAX=6,PREFIX='holdem-tbl-v1-';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rn=r=>RN[r]||String(r);
@@ -175,7 +175,7 @@ const cleanName=n=>String(n||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0
 const qs=new URLSearchParams(location.search);
 // ?signal=host:port 로 자체 PeerJS 신호 서버를 지정할 수 있다 (테스트용). 기본은 PeerJS 공개 서버.
 const PEER_OPTS=(()=>{const s=qs.get('signal');if(!s)return{debug:0};const[h,p]=s.split(':');return{host:h,port:+p||9000,path:'/',secure:location.protocol==='https:',debug:0}})();
-let mode=null,peer=null,conn=null,T=null,V=null,myName='',code='',unloading=false,turnKey='',shown=0,shownHand=-1,sending=false,turnEnd=0,nextEnd=0,retry=0,retryTimer=null,pending=false,leaveArmed=false;
+let rejoin=false,myId=null,backup=null,promoting=false,mode=null,peer=null,conn=null,T=null,V=null,myName='',code='',unloading=false,turnKey='',shown=0,shownHand=-1,sending=false,turnEnd=0,nextEnd=0,retry=0,retryTimer=null,pending=false,leaveArmed=false;
 const conns=new Map(),tokens=new Map();
 const store={get(){try{return JSON.parse(localStorage.getItem('holdem-p2p')||'null')}catch{return null}},set(v){try{localStorage.setItem('holdem-p2p',JSON.stringify(v))}catch{}}};
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2400)}
@@ -186,7 +186,7 @@ const inviteUrl=()=>{const u=new URL(location.pathname,location.origin);u.search
 // ── 화면 전환 ──
 function showGame(){if(!$('game').hidden)return;$('lobby').hidden=true;$('game').hidden=false;$('rCode').textContent=code;history.replaceState(null,'',inviteUrl())}
 function toLobby(msg){
- mode=null;clearTimeout(retryTimer);if(T){T.destroy();T=null}conns.clear();tokens.clear();
+ mode=null;rejoin=false;backup=null;promoting=false;clearTimeout(retryTimer);if(T){T.destroy();T=null}conns.clear();tokens.clear();
  const p=peer;peer=null;conn=null;V=null;if(p)try{p.destroy()}catch{}
  $('game').hidden=true;$('lobby').hidden=false;$('err').textContent=msg||'';$('lstat').textContent='';
  ['bCreate','bJoin'].forEach(id=>$(id).disabled=false);
@@ -195,24 +195,58 @@ function toLobby(msg){
 function busy(t){$('lstat').textContent=t;['bCreate','bJoin'].forEach(id=>$(id).disabled=!!t)}
 
 // ── 방장: 브라우저 안에서 엔진을 돌리고 참가자에게 각자의 화면 상태만 보낸다 ──
-function hostGame(name){
- mode='host';myName=name;code=randCode();busy('방을 여는 중…');
- peer=new Peer(PREFIX+code,PEER_OPTS);
- peer.on('open',()=>{
-  T=new HoldemEngine.Table(code,broadcast);T.sit({id:HOST_ID,name,connected:true});
-  T.addLog('방을 열었습니다. 초대 링크를 친구에게 보내세요.',1);busy('');showGame();flush();
- });
- peer.on('error',e=>{
-  if(e.type==='unavailable-id'&&!T){try{peer.destroy()}catch{}return hostGame(name)}
+// 방장은 게임 전체 상태를 예비 방장 한 명에게 계속 복사해 두고, 방장이 사라지면 예비 방장이 같은 방 주소를 이어받는다.
+function openHost(onReady,onTaken){
+ const p=peer=new Peer(PREFIX+code,PEER_OPTS);
+ p.on('open',()=>{if(p===peer)onReady()});
+ p.on('error',e=>{
+  if(p!==peer)return;
+  if(e.type==='unavailable-id'&&!T){try{p.destroy()}catch{}return onTaken()}
   if(!T)return toLobby('방을 열 수 없습니다 ('+e.type+'). 네트워크를 확인하세요.');
   if(e.type!=='peer-unavailable')toast('연결 오류: '+e.type);
  });
  // 신호 서버와 끊겨도 기존 연결은 유지된다. 새 참가자를 받으려면 다시 붙는다.
- peer.on('disconnected',()=>{if(mode==='host'&&peer&&!peer.destroyed)setTimeout(()=>{try{peer.reconnect()}catch{}},2000)});
- peer.on('connection',c=>{
-  c.on('data',m=>onGuest(c,m));
-  c.on('close',()=>{if(!T||!c.pid||conns.get(c.pid)!==c)return;conns.delete(c.pid);const i=T.idx(c.pid);if(i>=0){T.seats[i].connected=false;broadcast()}});
+ p.on('disconnected',()=>{if(p===peer&&mode==='host'&&!p.destroyed)setTimeout(()=>{try{p.reconnect()}catch{}},2000)});
+ p.on('connection',c=>{
+  c.seen=Date.now();
+  c.on('data',m=>{c.seen=Date.now();onGuest(c,m)});
+  c.on('close',()=>dropGuest(c));
   c.on('error',()=>{});
+ });
+}
+function dropGuest(c){if(!T||!c.pid||conns.get(c.pid)!==c)return;conns.delete(c.pid);const i=T.idx(c.pid);if(i>=0){T.seats[i].connected=false;broadcast()}try{c.close()}catch{}}
+// 브라우저가 갑자기 꺼지면 WebRTC 'close' 이벤트가 늦게 오므로 2초마다 신호를 주고받아 7초 침묵이면 끊긴 것으로 본다
+const HB=2000,DEAD=7000;let hostSeen=0;
+setInterval(()=>{
+ const now=Date.now();
+ if(mode==='host'&&T){for(const c of [...conns.values()]){if(now-c.seen>DEAD)dropGuest(c);else send(c,{t:'ping'})}}
+ else if(mode==='guest'&&conn&&conn.open){
+  if(now-hostSeen>DEAD){const c=conn;conn=null;try{c.close()}catch{};if(backup)promote();else reconnectLater()}
+  else send(conn,{t:'ping'});
+ }
+},HB);
+function hostGame(name){
+ mode='host';myName=name;code=randCode();myId='p'+HoldemEngine.randomHex(6);busy('방을 여는 중…');
+ openHost(()=>{
+  T=new HoldemEngine.Table(code,broadcast);T.sit({id:myId,name,connected:true});
+  const tok=HoldemEngine.randomHex(16);tokens.set(tok,myId);store.set({room:code,token:tok,name});
+  T.addLog('방을 열었습니다. 초대 링크를 친구에게 보내세요.',1);busy('');showGame();flush();
+ },()=>hostGame(name));
+}
+// 예비 방장 → 방장 승격
+function promote(){
+ if(!backup||promoting)return;promoting=true;clearTimeout(retryTimer);
+ const b=backup,old=peer;conn=null;mode='host';
+ $('info').textContent='방장과 연결이 끊겨 방을 이어받는 중…';
+ try{old&&old.destroy()}catch{}
+ openHost(()=>{
+  promoting=false;backup=null;myId=b.you;tokens.clear();b.tokens.forEach(([k,v])=>tokens.set(k,v));
+  T=HoldemEngine.Table.restore(b.state,broadcast);T.host=myId;
+  T.seats.forEach(p=>{if(p&&!p.bot){p.connected=p.id===myId;p.timeouts=0}});
+  const me=T.seats[T.idx(myId)];T.addLog((me?me.name:'')+' 님이 방장을 이어받았습니다',1);
+  T.resume();toast('방장을 이어받았습니다. 이 탭을 닫지 마세요.');
+ },()=>{ // 이전 방장이 아직 주소를 쥐고 있다 → 참가자로 다시 붙어 본다
+  promoting=false;mode='guest';joinGame(myName,code,true);
  });
 }
 function onGuest(c,m){
@@ -236,46 +270,54 @@ function onGuest(c,m){
  }
 }
 function runCmd(id,b){
- const t=T,me=t.idx(id),isHost=id===HOST_ID;if(me<0)return'이 방의 플레이어가 아닙니다.';
+ const t=T,me=t.idx(id),isHost=id===t.host;if(me<0)return'이 방의 플레이어가 아닙니다.';
  switch(b.cmd){
   case'act':return t.act(id,b.type,b.amount);
   case'addBot':if(!isHost)return'방장만 할 수 있습니다.';if(t.addBot()<0)return'자리가 꽉 찼습니다.';t.changed();return null;
-  case'kick':{const i=b.seat|0,s=t.seats[i];if(!isHost)return'방장만 할 수 있습니다.';if(!s||s.id===HOST_ID)return'내보낼 수 없습니다.';
+  case'kick':{const i=b.seat|0,s=t.seats[i];if(!isHost)return'방장만 할 수 있습니다.';if(!s||s.id===myId)return'내보낼 수 없습니다.';
    if(!s.bot){for(const[k,v]of tokens)if(v===s.id)tokens.delete(k);const c=conns.get(s.id);conns.delete(s.id);send(c,{t:'error',msg:'방장이 자리에서 내보냈습니다.',fatal:true})}
    t.remove(i);return null}
   case'start':if(!isHost)return'방장만 시작할 수 있습니다.';if(t.phase==='hand'||t.phase==='between')return'이미 진행 중입니다.';if(t.phase==='over'&&b.reset)t.restart();else t.newHand();return null;
   case'chips':if(!isHost||t.phase!=='lobby'||t.handNo)return'게임 시작 전 방장만 바꿀 수 있습니다.';{const v=Math.max(100,Math.min(100000,b.value|0));t.startChips=v;t.seats.forEach(p=>{if(p)p.chips=v});t.changed()}return null;
   case'rebuy':return t.rebuy(me)?null:'칩이 0일 때, 핸드 밖에서만 리바이할 수 있습니다.';
-  case'leave':if(isHost)return'방장은 나가기 버튼으로 방을 닫습니다.';t.remove(me);return null;
+  case'leave':if(id===myId)return'방장은 나가기 버튼을 쓰세요.';t.remove(me);return null;
  }
  return'알 수 없는 명령';
 }
+// 예비 방장: 방장 다음 자리부터 연결된 사람 중 첫 번째
+function pickBackup(){if(!T)return null;const mi=Math.max(0,T.idx(myId));for(let k=1;k<=MAX;k++){const p=T.seats[(mi+k)%MAX];if(p&&!p.bot&&p.id!==myId&&!p.leaving&&conns.has(p.id)&&conns.get(p.id).open)return p.id}return null}
 // 상태가 바뀔 때마다 한 번으로 묶어서 보낸다
 function broadcast(){if(!pending){pending=true;queueMicrotask(flush)}}
-function flush(){pending=false;if(!T)return;for(const[id,c]of conns)send(c,{t:'view',v:T.view(id)});V=T.view(HOST_ID);sending=false;render()}
+function flush(){
+ pending=false;if(!T)return;const bk=pickBackup();
+ if(bk)send(conns.get(bk),{t:'sync',state:T.snapshot(),tokens:[...tokens],you:bk});
+ for(const[id,c]of conns)send(c,{t:'view',v:T.view(id),bk:id===bk});
+ V=T.view(myId);sending=false;render();
+}
 
 // ── 참가자 ──
-function joinGame(name,c){
- mode='guest';myName=name;code=c;retry=0;busy('방에 연결하는 중…');
- peer=new Peer(PEER_OPTS);
- peer.on('open',dial);
- peer.on('error',e=>{
-  if(mode!=='guest')return;
-  if(e.type==='peer-unavailable'){if(!V)return toLobby('방을 찾을 수 없습니다. 코드가 틀렸거나 방장이 방을 닫았습니다.');return reconnectLater()}
+function joinGame(name,c,keepBackup){
+ mode='guest';myName=name;code=c;retry=0;if(!keepBackup)backup=null;if(!V)busy('방에 연결하는 중…');
+ const p=peer=new Peer(PEER_OPTS);
+ p.on('open',()=>{if(p===peer)dial()});
+ p.on('error',e=>{
+  if(p!==peer||mode!=='guest')return;
+  if(e.type==='peer-unavailable'){if(backup)return promote();if(!V&&!rejoin)return toLobby('방을 찾을 수 없습니다. 코드가 틀렸거나 방장이 방을 닫았습니다.');return reconnectLater()}
   if(!V)toLobby('연결할 수 없습니다 ('+e.type+'). 네트워크를 확인하세요.');
  });
- peer.on('disconnected',()=>{if(mode==='guest'&&peer&&!peer.destroyed)setTimeout(()=>{try{peer.reconnect()}catch{}},2000)});
+ p.on('disconnected',()=>{if(p===peer&&mode==='guest'&&!p.destroyed)setTimeout(()=>{try{p.reconnect()}catch{}},2000)});
 }
 function dial(){
  if(mode!=='guest'||!peer||peer.destroyed)return;
  const s=store.get(),token=s&&s.room===code?s.token:'';
  const c=conn=peer.connect(PREFIX+code,{reliable:true});
  // 연결이 10초 안에 열리지 않으면 다시 시도 (방화벽/중계 실패 대비)
- const guard=setTimeout(()=>{if(c===conn&&!c.open){try{c.close()}catch{}if(!V)toLobby('방장에게 연결하지 못했습니다. 방장의 네트워크가 직접 연결을 막고 있을 수 있습니다.');else reconnectLater()}},10000);
- c.on('open',()=>{clearTimeout(guard);retry=0;c.send({t:'hello',name:myName,token})});
+ const guard=setTimeout(()=>{if(c===conn&&!c.open){try{c.close()}catch{}if(backup)return promote();if(!V)toLobby('방장에게 연결하지 못했습니다. 방장의 네트워크가 직접 연결을 막고 있을 수 있습니다.');else reconnectLater()}},10000);
+ c.on('open',()=>{clearTimeout(guard);retry=0;hostSeen=Date.now();c.send({t:'hello',name:myName,token})});
  c.on('data',m=>{
-  if(c!==conn||!m)return;
-  if(m.t==='view'){V=m.v;sending=false;busy('');showGame();render()}
+  if(c!==conn||!m)return;hostSeen=Date.now();
+  if(m.t==='view'){V=m.v;if(!m.bk)backup=null;sending=false;busy('');showGame();render()}
+  else if(m.t==='sync')backup={state:m.state,tokens:m.tokens,you:m.you};
   else if(m.t==='welcome')store.set({room:code,token:m.token,name:myName});
   else if(m.t==='error'){if(m.fatal){const st=store.get();if(st&&st.room===code)store.set({name:myName});toLobby(m.msg)}else{toast(m.msg);sending=false;render()}}
  });
@@ -283,12 +325,13 @@ function dial(){
 }
 function reconnectLater(){
  if(mode!=='guest')return;clearTimeout(retryTimer);
- if(++retry>24)return toLobby('방장과의 연결이 끊겼습니다. 방장이 방을 닫았을 수 있습니다.');
- $('info').textContent='방장과의 연결이 끊겼습니다. 다시 연결하는 중… ('+retry+')';
- retryTimer=setTimeout(dial,2500);
+ if(++retry>(V?40:12))return toLobby('방장과의 연결이 끊겼습니다. 방이 닫혔을 수 있습니다.');
+ if(!V)$('lstat').textContent='방에 다시 들어가는 중… ('+retry+')';
+ $('info').textContent='방장과의 연결이 끊겼습니다. '+(backup?'곧 내가 방을 이어받습니다…':'새 방장에게 다시 연결하는 중…')+' ('+retry+')';
+ retryTimer=setTimeout(dial,backup?800:2500);
 }
 function cmd(c,extra={}){
- if(mode==='host'){const err=runCmd(HOST_ID,{cmd:c,...extra});if(err){toast(err);sending=false;render()}}
+ if(mode==='host'){const err=runCmd(myId,{cmd:c,...extra});if(err){toast(err);sending=false;render()}}
  else if(conn&&conn.open)conn.send({t:'cmd',cmd:c,...extra});
  else{toast('방장과 연결되어 있지 않습니다.');sending=false}
  return Promise.resolve();
@@ -309,7 +352,7 @@ function enter(kind){
 $('bCreate').onclick=()=>enter('create');$('bJoin').onclick=()=>enter('join');
 $('code').onkeydown=e=>{if(e.key==='Enter')enter('join')};$('nm').onkeydown=e=>{if(e.key==='Enter')enter(qRoom?'join':'create')};
 // 초대 링크로 들어왔고 이전에 이 방에 앉아 있었다면 바로 다시 연결
-if(qRoom&&saved&&saved.room===qRoom&&saved.token&&saved.name)joinGame(saved.name,qRoom);
+if(qRoom&&saved&&saved.room===qRoom&&saved.token&&saved.name){rejoin=true;joinGame(saved.name,qRoom)}
 
 const card=(c,cls='',at='')=>c?'<div '+at+' class="card '+(c.s===1||c.s===2?'red ':'')+(c.hi?'hi ':'')+cls+'"><span class="r">'+rn(c.r)+'</span><span class="s">'+SU[c.s]+'</span></div>':'<div '+at+' class="card back '+cls+'"></div>';
 const motion=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -457,8 +500,14 @@ $('bBot').onclick=()=>cmd('addBot');$('bStart').onclick=()=>cmd('start');$('bRes
 $('bRebuy').onclick=()=>cmd('rebuy');
 $('chips').onchange=()=>cmd('chips',{value:+$('chips').value});
 $('bLeave').onclick=()=>{
- if(mode==='host'){if(!leaveArmed){leaveArmed=true;$('bLeave').textContent='정말 닫기 (모두 끊김)';setTimeout(()=>{leaveArmed=false;$('bLeave').textContent='나가기'},4000);return}
-  for(const c of conns.values())send(c,{t:'error',msg:'방장이 방을 닫았습니다.',fatal:true});setTimeout(()=>toLobby(''),300);leaveArmed=false;$('bLeave').textContent='나가기';return}
+ if(mode==='host'){
+  const bk=pickBackup();
+  if(!leaveArmed){leaveArmed=true;$('bLeave').textContent=bk?'정말 나가기 (방장 넘김)':'정말 닫기 (모두 끊김)';setTimeout(()=>{leaveArmed=false;$('bLeave').textContent='나가기'},4000);return}
+  leaveArmed=false;$('bLeave').textContent='나가기';
+  if(bk){ // 내 자리를 정리한 최종 상태를 예비 방장에게 넘기고 연결을 끊는다 → 예비 방장이 이어받음
+   const i=T.idx(myId);T.remove(i);for(const[k,v]of tokens)if(v===myId)tokens.delete(k);flush();
+   setTimeout(()=>{for(const c of conns.values())try{c.close()}catch{};store.set({name:myName});toLobby('방장을 넘기고 나왔습니다.')},400);return}
+  for(const c of conns.values())send(c,{t:'error',msg:'방장이 방을 닫았습니다.',fatal:true});store.set({name:myName});setTimeout(()=>toLobby(''),300);return}
  cmd('leave');store.set({name:myName});setTimeout(()=>toLobby(''),300);
 };
 $('bInvite').onclick=async()=>{const url=inviteUrl();try{await navigator.clipboard.writeText(url);toast('초대 링크를 복사했습니다')}catch{toast(url)}};
@@ -471,7 +520,8 @@ document.addEventListener('keydown',e=>{
 addEventListener('resize',()=>render());
 addEventListener('pagehide',()=>{unloading=true});
 // 방장이 실수로 탭을 닫지 않게 확인
-addEventListener('beforeunload',e=>{if(mode==='host'&&T&&T.seats.some(p=>p&&!p.bot&&p.id!==HOST_ID)){e.preventDefault();e.returnValue=''}});
+// 이어받을 사람이 없는 방장이 실수로 탭을 닫지 않게 확인
+addEventListener('beforeunload',e=>{if(mode==='host'&&T&&!pickBackup()&&T.seats.some(p=>p&&!p.bot&&p.id!==myId)){e.preventDefault();e.returnValue=''}});
 }
 </script>
 </body>
