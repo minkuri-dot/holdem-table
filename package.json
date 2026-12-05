@@ -1,0 +1,9 @@
+{
+  "name": "holdem-table",
+  "version": "1.0.0",
+  "private": true,
+  "description": "친구와 함께 치는 노리밋 텍사스 홀덤 (서버 버전 시작용)",
+  "scripts": { "start": "node server/server.js" },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
