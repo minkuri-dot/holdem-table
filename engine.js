@@ -133,12 +133,19 @@ class Table {
     if (this.roundDone()) return this.endStreet();
     const p = this.seats[this.cur];
     if (p.bot) this.timer = setTimeout(() => this.botAct(p), this.delay(900));
-    else {
-      const secs = p.connected ? this.turnSecs : 8;
-      this.deadline = Date.now() + secs * 1000;
-      this.timer = setTimeout(() => { if (this.seats[this.cur] === p) { p.timeouts = (p.timeouts || 0) + 1; this.doAct(p, this.curBet === p.bet ? 'call' : 'fold'); } }, this.delay(secs * 1000));
-    }
+    else this.armTurn(p, p.connected ? this.turnSecs : 8);
     this.changed();
+  }
+  armTurn(p, secs) {
+    clearTimeout(this.timer);
+    this.deadline = Date.now() + secs * 1000;
+    this.timer = setTimeout(() => { if (this.seats[this.cur] === p) { p.timeouts = (p.timeouts || 0) + 1; this.doAct(p, this.curBet === p.bet ? 'call' : 'fold'); } }, this.delay(secs * 1000));
+  }
+  // 차례인 사람의 연결이 끊기면 남은 시간을 8초로 줄인다 (모두가 30초씩 기다리지 않게)
+  disconnected(i) {
+    const p = this.seats[i];
+    if (!p || p.bot || this.phase !== 'hand' || this.cur !== i || !this.deadline || this.deadline - Date.now() <= 8000) return;
+    this.armTurn(p, 8); this.changed();
   }
   // 사람 플레이어의 액션 (검증 포함)
   act(id, type, amount) {

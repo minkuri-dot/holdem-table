@@ -214,7 +214,7 @@ function openHost(onReady,onTaken){
   c.on('error',()=>{});
  });
 }
-function dropGuest(c){if(!T||!c.pid||conns.get(c.pid)!==c)return;conns.delete(c.pid);const i=T.idx(c.pid);if(i>=0){T.seats[i].connected=false;broadcast()}try{c.close()}catch{}}
+function dropGuest(c){if(!T||!c.pid||conns.get(c.pid)!==c)return;conns.delete(c.pid);const i=T.idx(c.pid);if(i>=0){T.seats[i].connected=false;T.disconnected(i);broadcast()}try{c.close()}catch{}}
 // 브라우저가 갑자기 꺼지면 WebRTC 'close' 이벤트가 늦게 오므로 2초마다 신호를 주고받아 7초 침묵이면 끊긴 것으로 본다
 const HB=2000,DEAD=7000;let hostSeen=0;
 setInterval(()=>{
@@ -472,7 +472,7 @@ function updEq(){
  const me=v.seats[v.me],cards=me&&me.cards.filter(Boolean)||[];
  const opp=v.seats.filter((p,i)=>p&&i!==v.me&&p.inHand&&!p.folded).length;
  const active=$('eqOn').checked&&v.phase==='hand'&&me&&me.inHand&&!me.folded&&cards.length===2&&opp>0;
- if(!active){el.innerHTML=$('eqOn').checked&&v.phase==='hand'&&me&&me.folded?'폴드했습니다.':'';eqKey='';return}
+ if(!active){eqJob++;el.innerHTML=$('eqOn').checked&&v.phase==='hand'&&me&&me.folded?'폴드했습니다.':'';eqKey='';return}
  const key=cards.map(c=>c.r+'/'+c.s).join()+'|'+v.board.map(c=>c.r+'/'+c.s).join()+'|'+opp;
  if(key!==eqKey){
   eqKey=key;eqVal=null;const job=++eqJob,hand=cards.map(c=>({r:c.r,s:c.s})),bd=v.board.map(c=>({r:c.r,s:c.s}));let sum=0,n=0;
@@ -482,7 +482,7 @@ function updEq(){
  drawEq(opp);
 }
 function drawEq(opp){
- const el=$('eq'),v=V;if(eqVal==null){el.textContent='승률 계산 중…';return}
+ const el=$('eq'),v=V;if(!$('eqOn').checked)return;if(eqVal==null){el.textContent='승률 계산 중…';return}
  const pct=Math.round(eqVal*100),t=v.turn&&v.turn.toCall>0?v.turn:null;
  const need=t?Math.round(t.toCall/(v.pot+t.toCall)*100):null;
  el.innerHTML='이길 확률 <b>약 '+pct+'%</b> · 상대 '+opp+'명, 상대 패 무작위 가정'

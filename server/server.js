@@ -9,6 +9,8 @@ const MAX_ROOMS = 200, IDLE_MS = 30 * 60 * 1000;
 const rooms = new Map(); // code -> { table, tokens: Map<token,id>, names: Map<id,name>, clients: Set, last }
 
 const INDEX = path.join(__dirname, 'public', 'index.html');
+const ENGINE = path.join(__dirname, '..', 'engine.js'); // 화면의 승률 계산에도 같은 엔진을 쓴다
+const HOST_GRACE_MS = +process.env.HOLDEM_HOST_GRACE_MS || 15000; // 방장이 이만큼 끊겨 있으면 다른 사람에게 방장을 넘긴다
 const newCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let c; do { c = ''; for (let i = 0; i < 4; i++) c += A[crypto.randomInt(A.length)]; } while (rooms.has(c)); return c; };
 const cleanName = n => String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12);
 
@@ -23,9 +25,24 @@ function broadcast(room) {
   for (const c of room.clients) { try { c.res.write('data: ' + JSON.stringify(room.table.view(c.id)) + '\n\n'); } catch { } }
 }
 function setConnected(room, id) {
-  const i = room.table.idx(id); if (i < 0) return;
+  const t = room.table, i = t.idx(id); if (i < 0) return;
   const on = [...room.clients].some(c => c.id === id);
-  if (room.table.seats[i].connected !== on) { room.table.seats[i].connected = on; broadcast(room); }
+  if (t.seats[i].connected !== on) { t.seats[i].connected = on; if (!on) t.disconnected(i); broadcast(room); }
+  checkHost(room);
+}
+// 방장이 오래 끊겨 있으면 접속 중인 사람에게 방장을 넘긴다 (서버가 게임을 쥐고 있으므로 판은 그대로 이어진다)
+function checkHost(room) {
+  const t = room.table, h = t.seats.find(p => p && p.id === t.host);
+  clearTimeout(room.hostTimer); room.hostTimer = null;
+  if (h && h.connected) return;
+  room.hostTimer = setTimeout(() => {
+    room.hostTimer = null;
+    const cur = t.seats.find(p => p && p.id === t.host);
+    if (cur && cur.connected) return;
+    const next = t.seats.find(p => p && !p.bot && p.connected && !p.leaving && p.id !== t.host);
+    if (!next) return;
+    t.host = next.id; t.addLog(next.name + ' 님이 방장을 이어받았습니다', 1); t.changed();
+  }, HOST_GRACE_MS);
 }
 function join(room, name) {
   const id = 'p' + crypto.randomBytes(6).toString('hex'), token = crypto.randomBytes(18).toString('hex');
@@ -98,6 +115,10 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     return fs.createReadStream(INDEX).pipe(res);
   }
+  if (req.method === 'GET' && u.pathname === '/engine.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return fs.createReadStream(ENGINE).pipe(res);
+  }
   if (req.method === 'GET' && u.pathname === '/events') return events(req, res, u.searchParams);
   if (req.method === 'GET' && u.pathname === '/health') return json(res, 200, { ok: true, rooms: rooms.size });
   if (req.method === 'POST' && u.pathname.startsWith('/api/')) return api(req, res, u.pathname.slice(5));
@@ -106,7 +127,7 @@ const server = http.createServer((req, res) => {
 
 setInterval(() => {
   const now = Date.now();
-  for (const [code, r] of rooms) if (!r.clients.size && now - r.last > IDLE_MS) { r.table.destroy(); rooms.delete(code); }
+  for (const [code, r] of rooms) if (!r.clients.size && now - r.last > IDLE_MS) { clearTimeout(r.hostTimer); r.table.destroy(); rooms.delete(code); }
 }, 60000).unref();
 
 if (require.main === module) server.listen(PORT, () => console.log('홀덤 서버 실행 중: http://localhost:' + PORT));
