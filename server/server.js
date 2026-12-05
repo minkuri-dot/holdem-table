@@ -17,7 +17,7 @@ const cleanName = n => String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().
 function createRoom() {
   const code = newCode();
   const room = { tokens: new Map(), clients: new Set(), last: Date.now() };
-  room.table = new Table(code, () => broadcast(room), { fast: FAST });
+  room.table = new Table(code, () => broadcast(room), { fast: FAST, turnSecs: process.env.HOLDEM_TURN_SECS });
   rooms.set(code, room); return room;
 }
 function broadcast(room) {
@@ -44,11 +44,20 @@ function checkHost(room) {
     t.host = next.id; t.addLog(next.name + ' 님이 방장을 이어받았습니다', 1); t.changed();
   }, HOST_GRACE_MS);
 }
+// 한 번도 접속하지 못한 채 자리만 잡고 있는 참가자를 정리한다 (핸드 중이면 엔진의 시간 초과 처리가 맡는다)
+function reapIfNeverConnected(room, id) {
+  setTimeout(() => {
+    const t = room.table, i = t.idx(id);
+    if (i < 0 || t.seats[i].connected || t.phase === 'hand') return;
+    for (const [k, v] of room.tokens) if (v === id) room.tokens.delete(k);
+    t.remove(i); checkHost(room);
+  }, 60000).unref();
+}
 function join(room, name) {
   const id = 'p' + crypto.randomBytes(6).toString('hex'), token = crypto.randomBytes(18).toString('hex');
   const seat = room.table.sit({ id, name, connected: false });
   if (seat < 0) return null;
-  room.tokens.set(token, id); room.table.changed();
+  room.tokens.set(token, id); room.table.changed(); reapIfNeverConnected(room, id);
   return { room: room.table.code, token };
 }
 
@@ -62,6 +71,7 @@ function body(req) {
 
 async function api(req, res, route) {
   let b; try { b = await body(req); } catch { return json(res, 400, { error: '잘못된 요청' }); }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return json(res, 400, { error: '잘못된 요청' });
   if (route === 'create') {
     const name = cleanName(b.name); if (!name) return json(res, 400, { error: '이름을 입력하세요.' });
     if (rooms.size >= MAX_ROOMS) return json(res, 503, { error: '서버에 방이 너무 많습니다.' });
@@ -113,15 +123,15 @@ const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-    return fs.createReadStream(INDEX).pipe(res);
+    return fs.createReadStream(INDEX).on('error', () => res.destroy()).pipe(res);
   }
   if (req.method === 'GET' && u.pathname === '/engine.js') {
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
-    return fs.createReadStream(ENGINE).pipe(res);
+    return fs.createReadStream(ENGINE).on('error', () => res.destroy()).pipe(res);
   }
   if (req.method === 'GET' && u.pathname === '/events') return events(req, res, u.searchParams);
   if (req.method === 'GET' && u.pathname === '/health') return json(res, 200, { ok: true, rooms: rooms.size });
-  if (req.method === 'POST' && u.pathname.startsWith('/api/')) return api(req, res, u.pathname.slice(5));
+  if (req.method === 'POST' && u.pathname.startsWith('/api/')) return api(req, res, u.pathname.slice(5)).catch(e => { console.error('api error', e && e.stack || e); if (!res.headersSent) json(res, 500, { error: '서버 오류' }); });
   json(res, 404, { error: 'not found' });
 });
 
@@ -130,5 +140,8 @@ setInterval(() => {
   for (const [code, r] of rooms) if (!r.clients.size && now - r.last > IDLE_MS) { clearTimeout(r.hostTimer); r.table.destroy(); rooms.delete(code); }
 }, 60000).unref();
 
+// 한 방의 예상 못 한 오류가 모든 방을 죽이지 않게 기록만 남긴다
+process.on('uncaughtException', e => console.error('uncaughtException', e && e.stack || e));
+process.on('unhandledRejection', e => console.error('unhandledRejection', e && e.stack || e));
 if (require.main === module) server.listen(PORT, () => console.log('홀덤 서버 실행 중: http://localhost:' + PORT));
 module.exports = { server, rooms };

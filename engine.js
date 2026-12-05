@@ -50,7 +50,7 @@ class Table {
     Object.assign(this, {
       code, onChange, seats: Array(MAX).fill(null), phase: 'lobby', handNo: 0, dealer: -1, board: [], deck: [],
       cur: -1, curBet: 0, minRaise: 20, sb: 10, bb: 20, street: 0, log: [], result: '', timer: null, deadline: 0, nextAt: 0,
-      startChips: 1000, turnSecs: 30, host: null, fast: !!opts.fast,
+      startChips: 1000, turnSecs: +opts.turnSecs > 0 ? +opts.turnSecs : 30, host: null, fast: !!opts.fast,
     });
   }
   changed() { if (this.onChange) this.onChange(); }
@@ -225,7 +225,8 @@ class Table {
     let eq = equity(p.hand, this.board, opp, this.fast ? 30 : 260);
     eq *= 1 - .25 * Math.min(1, toCall / Math.max(pot, 1));
     const fair = 1 / (opp + 1), str = eq / fair, odds = toCall / (pot + toCall), r = Math.random(), a = p.agg, stack = p.bet + p.chips;
-    const size = f => Math.min(stack, Math.round((this.curBet + Math.max(this.minRaise, (pot + toCall) * f)) / this.sb) * this.sb);
+    // 반올림해도 최소 레이즈보다 작아지지 않게 한다 (올림 후 하한 적용)
+    const size = f => Math.min(stack, Math.max(this.curBet + this.minRaise, Math.ceil((this.curBet + Math.max(this.minRaise, (pot + toCall) * f)) / this.sb) * this.sb));
     if (toCall === 0) {
       if (str > 2.2 && r < .15 * a) return this.doAct(p, 'raise', stack);
       if ((str > 1.35 && r < .65 * a) || r < .07 * a) return this.doAct(p, 'raise', size(.45 + Math.random() * .5));

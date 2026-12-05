@@ -196,7 +196,7 @@ function connect(){
  $('lobby').hidden=true;$('game').hidden=false;$('rCode').textContent=S.room;
  history.replaceState(null,'','?room='+S.room);
  es=new EventSource('/events?room='+encodeURIComponent(S.room)+'&token='+encodeURIComponent(S.token));
- es.onmessage=e=>{V=JSON.parse(e.data);sending=false;render()};
+ es.onmessage=e=>{const m=JSON.parse(e.data);if(m.me<0)return toLobby('자리를 오래 비워 테이블에서 제외되었습니다. 다시 하려면 링크로 들어오세요.');V=m;sending=false;render()};
  es.onerror=()=>{
   if(unloading)return;$('info').textContent='연결이 끊겼습니다. 다시 연결하는 중…';
   if(es&&es.readyState===2){const cur=es;post('check',{room:S.room,token:S.token}).then(()=>{if(es===cur)setTimeout(connect,2000)}).catch(e=>{if(es===cur&&/플레이어|방을/.test(e.message))toLobby('방에 다시 들어갈 수 없습니다. 방이 사라졌거나 자리에서 제외되었습니다.');else if(es===cur)setTimeout(connect,3000)})}
@@ -229,6 +229,7 @@ function dealBoard(idx){
    const a=rel(d),b=rel(tgt),f=flyer(a);
    f.animate([{transform:'translate('+a.x+'px,'+a.y+'px) rotate(-6deg)'},{transform:'translate('+b.x+'px,'+b.y+'px) rotate(0deg)'}],{duration:360,easing:'cubic-bezier(.3,.7,.3,1)',fill:'forwards'}).onfinish=()=>{f.remove();reveal(i)};
   },k*170);
+  setTimeout(()=>reveal(i),k*170+900);
  });
 }
 function reveal(i){if(!pendingDeal.delete(i))return;const el=$('board').querySelector('[data-b="'+i+'"]');if(el){el.classList.remove('wait');el.classList.add('flip')}}
@@ -277,7 +278,7 @@ function render(){
   $('bC').textContent=t.toCall===0?'체크':t.allInCall?'올인 콜 '+t.toCall.toLocaleString():'콜 '+t.toCall.toLocaleString();
   $('rz').hidden=$('bR').hidden=!t.canRaise;
   const key=v.handNo+'/'+v.street+'/'+t.curBet+'/'+t.min,r=$('rng');
-  if(key!==turnKey){turnKey=key;r.min=t.min;r.max=t.max;r.step=Math.max(1,Math.min(t.sb,t.max-t.min));r.value=t.min}upd();
+  if(key!==turnKey){turnKey=key;r.min=t.min;r.max=t.max;r.step=1;r.value=t.min}upd();
   ['bF','bC','bR'].forEach(id=>$(id).disabled=false);
  }
  $('bRebuy').hidden=!(mine&&mine.chips===0&&!(v.phase==='hand'&&mine.inHand&&!mine.folded));
@@ -340,7 +341,7 @@ function drawEq(opp){
   +'<div class="eqbar"><i style="width:'+pct+'%"></i>'+(need!=null?'<u style="left:'+need+'%" title="콜에 필요한 승률"></u>':'')+'</div>';
 }
 function upd(){const t=V&&V.turn;if(!t)return;const v=+$('rng').value;$('amt').textContent=v.toLocaleString();$('bR').textContent=(v>=t.max?'올인 ':t.curBet===0?'벳 ':'레이즈 ')+v.toLocaleString()}
-function preset(k){const t=V.turn,pot=V.pot;const v={min:t.min,half:t.curBet+Math.round((pot+t.toCall)/2),pot:t.curBet+pot+t.toCall,all:t.max}[k];$('rng').value=Math.max(t.min,Math.min(t.max,v));upd()}
+function preset(k){const t=V.turn,pot=V.pot,snap=x=>Math.round(x/t.sb)*t.sb;const v={min:t.min,half:snap(t.curBet+(pot+t.toCall)/2),pot:snap(t.curBet+pot+t.toCall),all:t.max}[k];$('rng').value=Math.max(t.min,Math.min(t.max,v));upd()}
 function act(type){if(!V||!V.turn||sending)return;sending=true;['bF','bC','bR'].forEach(id=>$(id).disabled=true);cmd('act',{type,amount:+$('rng').value}).finally(()=>setTimeout(()=>{if(sending){sending=false;render()}},1500))}
 $('bF').onclick=()=>act('fold');$('bC').onclick=()=>act('call');$('bR').onclick=()=>act('raise');
 $('rng').oninput=upd;
@@ -352,7 +353,7 @@ $('chips').onchange=()=>cmd('chips',{value:+$('chips').value});
 $('bLeave').onclick=async()=>{await cmd('leave');toLobby('')};
 $('bInvite').onclick=async()=>{const url=location.origin+location.pathname+'?room='+S.room;try{await navigator.clipboard.writeText(url);toast('초대 링크를 복사했습니다')}catch{toast(url)}};
 document.addEventListener('keydown',e=>{
- if(!V||!V.turn||e.target.tagName==='INPUT'&&e.target.type!=='range')return;
+ if(!V||!V.turn||e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target.tagName==='INPUT'&&e.target.type!=='range')return;
  const k=e.key.toLowerCase();
  if(k==='f')act('fold');else if(k==='c')act('call');else if(k==='r'&&!$('bR').hidden)act('raise');
  else if((k==='arrowright'||k==='arrowleft')&&e.target.type!=='range'){const r=$('rng');r.value=+r.value+(k==='arrowright'?1:-1)*V.bb;upd()}

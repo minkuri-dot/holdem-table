@@ -202,6 +202,7 @@ function openHost(onReady,onTaken){
  p.on('error',e=>{
   if(p!==peer)return;
   if(e.type==='unavailable-id'&&!T){try{p.destroy()}catch{}return onTaken()}
+  if(e.type==='unavailable-id'&&T&&mode==='host')return stepDown(p);
   if(!T)return toLobby('방을 열 수 없습니다 ('+e.type+'). 네트워크를 확인하세요.');
   if(e.type!=='peer-unavailable')toast('연결 오류: '+e.type);
  });
@@ -225,6 +226,14 @@ setInterval(()=>{
   else send(conn,{t:'ping'});
  }
 },HB);
+// 내가 멈춰 있는 동안(폰 화면 꺼짐 등) 다른 참가자가 같은 방 주소를 이어받았다 → 이중 방장이 되지 않게 참가자로 물러난다
+function stepDown(p){
+ if(mode!=='host'||!T)return;
+ T.destroy();T=null;for(const c of conns.values())try{c.close()}catch{};conns.clear();tokens.clear();
+ try{p.destroy()}catch{}
+ toast('다른 참가자가 방장을 이어받았습니다. 참가자로 다시 들어갑니다.');
+ mode=null;joinGame(myName,code);
+}
 function hostGame(name){
  mode='host';myName=name;code=randCode();myId='p'+HoldemEngine.randomHex(6);busy('방을 여는 중…');
  openHost(()=>{
@@ -316,7 +325,9 @@ function dial(){
  c.on('open',()=>{clearTimeout(guard);retry=0;hostSeen=Date.now();c.send({t:'hello',name:myName,token})});
  c.on('data',m=>{
   if(c!==conn||!m)return;hostSeen=Date.now();
-  if(m.t==='view'){V=m.v;if(!m.bk)backup=null;sending=false;busy('');showGame();render()}
+  if(m.t==='view'){
+   if(m.v.me<0){store.set({name:myName});return toLobby('자리를 오래 비워 테이블에서 제외되었습니다. 다시 하려면 링크로 들어오세요.')}
+   V=m.v;if(!m.bk)backup=null;sending=false;busy('');showGame();render()}
   else if(m.t==='sync')backup={state:m.state,tokens:m.tokens,you:m.you};
   else if(m.t==='welcome')store.set({room:code,token:m.token,name:myName});
   else if(m.t==='error'){if(m.fatal){const st=store.get();if(st&&st.room===code)store.set({name:myName});toLobby(m.msg)}else{toast(m.msg);sending=false;render()}}
@@ -379,6 +390,7 @@ function dealBoard(idx){
    const a=rel(d),b=rel(tgt),f=flyer(a);
    f.animate([{transform:'translate('+a.x+'px,'+a.y+'px) rotate(-6deg)'},{transform:'translate('+b.x+'px,'+b.y+'px) rotate(0deg)'}],{duration:360,easing:'cubic-bezier(.3,.7,.3,1)',fill:'forwards'}).onfinish=()=>{f.remove();reveal(i)};
   },k*170);
+  setTimeout(()=>reveal(i),k*170+900);
  });
 }
 function reveal(i){if(!pendingDeal.delete(i))return;const el=$('board').querySelector('[data-b="'+i+'"]');if(el){el.classList.remove('wait');el.classList.add('flip')}}
@@ -427,7 +439,7 @@ function render(){
   $('bC').textContent=t.toCall===0?'체크':t.allInCall?'올인 콜 '+t.toCall.toLocaleString():'콜 '+t.toCall.toLocaleString();
   $('rz').hidden=$('bR').hidden=!t.canRaise;
   const key=v.handNo+'/'+v.street+'/'+t.curBet+'/'+t.min,r=$('rng');
-  if(key!==turnKey){turnKey=key;r.min=t.min;r.max=t.max;r.step=Math.max(1,Math.min(t.sb,t.max-t.min));r.value=t.min}upd();
+  if(key!==turnKey){turnKey=key;r.min=t.min;r.max=t.max;r.step=1;r.value=t.min}upd();
   ['bF','bC','bR'].forEach(id=>$(id).disabled=false);
  }
  $('bRebuy').hidden=!(mine&&mine.chips===0&&!(v.phase==='hand'&&mine.inHand&&!mine.folded));
@@ -490,7 +502,7 @@ function drawEq(opp){
   +'<div class="eqbar"><i style="width:'+pct+'%"></i>'+(need!=null?'<u style="left:'+need+'%" title="콜에 필요한 승률"></u>':'')+'</div>';
 }
 function upd(){const t=V&&V.turn;if(!t)return;const v=+$('rng').value;$('amt').textContent=v.toLocaleString();$('bR').textContent=(v>=t.max?'올인 ':t.curBet===0?'벳 ':'레이즈 ')+v.toLocaleString()}
-function preset(k){const t=V.turn,pot=V.pot;const v={min:t.min,half:t.curBet+Math.round((pot+t.toCall)/2),pot:t.curBet+pot+t.toCall,all:t.max}[k];$('rng').value=Math.max(t.min,Math.min(t.max,v));upd()}
+function preset(k){const t=V.turn,pot=V.pot,snap=x=>Math.round(x/t.sb)*t.sb;const v={min:t.min,half:snap(t.curBet+(pot+t.toCall)/2),pot:snap(t.curBet+pot+t.toCall),all:t.max}[k];$('rng').value=Math.max(t.min,Math.min(t.max,v));upd()}
 function act(type){if(!V||!V.turn||sending)return;sending=true;['bF','bC','bR'].forEach(id=>$(id).disabled=true);cmd('act',{type,amount:+$('rng').value});setTimeout(()=>{if(sending){sending=false;render()}},2000)}
 $('bF').onclick=()=>act('fold');$('bC').onclick=()=>act('call');$('bR').onclick=()=>act('raise');
 $('rng').oninput=upd;
@@ -512,7 +524,7 @@ $('bLeave').onclick=()=>{
 };
 $('bInvite').onclick=async()=>{const url=inviteUrl();try{await navigator.clipboard.writeText(url);toast('초대 링크를 복사했습니다')}catch{toast(url)}};
 document.addEventListener('keydown',e=>{
- if(!V||!V.turn||e.target.tagName==='INPUT'&&e.target.type!=='range')return;
+ if(!V||!V.turn||e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target.tagName==='INPUT'&&e.target.type!=='range')return;
  const k=e.key.toLowerCase();
  if(k==='f')act('fold');else if(k==='c')act('call');else if(k==='r'&&!$('bR').hidden)act('raise');
  else if((k==='arrowright'||k==='arrowleft')&&e.target.type!=='range'){const r=$('rng');r.value=+r.value+(k==='arrowright'?1:-1)*V.bb;upd()}
