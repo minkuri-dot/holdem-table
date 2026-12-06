@@ -71,8 +71,8 @@ button:disabled{opacity:.4;cursor:default}
 .mini{display:inline-flex;gap:2px}.mini span{display:inline-grid;place-items:center;width:22px;height:30px;border-radius:3px;background:var(--ivory);color:#1b1b1f;font:13px/1 "DM Serif Display",Georgia,serif}
 .mini span.red{color:#c8102e}
 .seat{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:2;width:max-content}
-.seat .card{--cw:clamp(28px,4.4vw,46px)}.seat.me .card{--cw:clamp(38px,5.4vw,56px)}
-.plate{background:#0d0907e6;border:1px solid #ffffff22;border-radius:12px;padding:4px 12px;text-align:center;min-width:92px;position:relative}
+.seat .card{--cw:clamp(22px,3.6vw,40px)}.seat.me .card{--cw:clamp(38px,5.4vw,56px)}
+.plate{background:#0d0907e6;border:1px solid #ffffff22;border-radius:12px;padding:3px 10px;text-align:center;min-width:84px;position:relative}
 .plate .n{font-weight:700;font-size:14px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.plate .c{font-size:14px;color:var(--gold);white-space:nowrap}
 .plate .tm{position:absolute;left:10px;bottom:2px;height:3px;border-radius:2px;background:var(--gold)}
 .seat.turn .plate{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 0 18px #e9d9a688}
@@ -117,13 +117,29 @@ button:disabled{opacity:.4;cursor:default}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#000d;padding:8px 16px;border-radius:10px;font-size:14px;z-index:9}
 [hidden]{display:none!important}
 @media(max-width:600px){
- .table{aspect-ratio:3/4;border-radius:44% / 34%}
+ .table{aspect-ratio:3/4.4;border-radius:44% / 34%}
  .panel{grid-template-columns:1fr}
  .plate{min-width:0;padding:3px 8px}.plate .n{max-width:72px}
- .seat .card{--cw:26px}.seat.me .card{--cw:40px}
+ .seat .card{--cw:17px}.seat.me .card{--cw:38px}.seat{gap:2px}.plate{padding:2px 5px}.plate .n{font-size:11px;max-width:54px}.plate .c{font-size:11px}.seat.empty .plate{font-size:10px;padding:1px 4px}.stkside{display:none}.seat.me .stkside{display:block}
  .tag{font-size:12px;padding:0 6px}
  .stkside{--sw:15px;--sh:5px}.bet .stk{--sw:22px;--sh:7px}.cb{width:44px;height:44px;font-size:11px;border-width:3px}.chipbtns{gap:10px 12px}
  .deck{--cw:24px;right:auto;left:4px;top:auto;bottom:calc(100% + 6px)}
+}
+#rot{display:none}
+@media(max-width:600px) and (orientation:portrait){
+ #rot:not(.off){display:flex;position:fixed;inset:0;z-index:50;background:#0d0907f2;color:var(--ivory);flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px}
+ #rot .ph{font-size:64px;display:inline-block;animation:rotp 2.4s ease-in-out infinite}
+ @keyframes rotp{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+ #rot b{font-size:20px}#rot span{color:var(--mute);font-size:14px;line-height:1.5}
+}
+/* 가로 모드 폰: PC 배치를 쓰되 테이블이 화면 높이 안에 들어오게 */
+@media(orientation:landscape) and (max-height:520px){
+ .wrap{padding:6px max(2vw,10px) 24px}
+ .table{aspect-ratio:2.1/1;width:min(100%,calc((100vh - 52px)*2.1));margin:0 auto;border-width:8px}
+ header{margin-bottom:2px;gap:4px 12px}header h1{font-size:18px}header button{min-height:30px;padding:0 10px;font-size:13px}
+ .seat{gap:1px}.seat .card{--cw:19px}.seat.me .card{--cw:30px}.plate{padding:1px 6px;min-width:0;border-radius:8px}.plate .n{font-size:10px;max-width:60px}.plate .c{font-size:10px}
+ .tag{font-size:10px;padding:0 5px}.stkside{display:none}.seat.me .stkside{display:block}.bet .stk{--sw:16px;--sh:5px}.pot .stk{--sw:18px;--sh:5px}
+ .seat.empty .plate{font-size:10px}.plate .tm{height:2px}
 }
 </style>
 </head>
@@ -141,6 +157,7 @@ button:disabled{opacity:.4;cursor:default}
 </section>
 
 <section id="game" hidden>
+<div id="rot"><span class="ph">📱</span><b>가로로 돌려서 플레이하세요</b><span>세로 화면에서는 11명이 앉는 테이블이 너무 작아집니다.</span><button id="rotOk" type="button">그냥 세로로 볼게요</button></div>
 <header>
  <h1>홀덤 테이블</h1>
  <div class="meta"><span>방 <b id="rCode"></b></span><span>핸드 <b id="hNo">-</b></span><span>블라인드 <b id="blind">-</b></span></div>
@@ -184,7 +201,8 @@ button:disabled{opacity:.4;cursor:default}
 <script src="engine.js"></script>
 <script>
 {
-const SU=['♠','♥','♦','♣'],RN={10:'10',11:'J',12:'Q',13:'K',14:'A'},MAX=6,PREFIX='holdem-tbl-v1-';
+document.getElementById('rotOk').onclick=()=>document.getElementById('rot').classList.add('off');
+const SU=['♠','♥','♦','♣'],RN={10:'10',11:'J',12:'Q',13:'K',14:'A'},MAX=11,PREFIX='holdem-tbl-v1-';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rn=r=>RN[r]||String(r);
@@ -418,13 +436,12 @@ function stk(a,cols=4,h=8){
  for(const[d,c,s]of DEN){const n=Math.floor(r/d);if(n>0){out.push([c,s,n]);r-=n*d}}
  return '<span class="stk" aria-hidden="true">'+out.slice(0,cols).map(([c,s,n])=>'<span class="col" style="--c:'+c+';--s:'+s+'">'+'<i></i>'.repeat(Math.min(n,h))+'</span>').join('')+'</span>';
 }
-const SIDE=[ 'r','r','r','r','l','l' ];
 function pos(k){
- if(innerWidth<=600){const m=[[50,81],[17,70],[17,29],[50,14],[83,29],[83,70]][k];return 'left:'+m[0]+'%;top:'+m[1]+'%'}
- const a=(90+k*60)*Math.PI/180;
- let x=50+43*Math.cos(a),y=50+36*Math.sin(a);if(k===0)y=83;
+ const mob=innerWidth<=600,a=(90+(mob&&k?55+(k-1)*250/(MAX-2):k*360/MAX))*Math.PI/180;
+ let x=50+(mob?39:44)*Math.cos(a),y=50+(mob?40:38)*Math.sin(a);if(k===0)y=mob?83:84;
  return 'left:'+x.toFixed(1)+'%;top:'+y.toFixed(1)+'%';
 }
+const sideOf=k=>{const c=Math.cos((90+k*360/MAX)*Math.PI/180);return c>.2?'l':'r'};
 function render(){
  if(!V)return;const v=V,me=v.me<0?0:v.me,anim=motion()&&!document.hidden;
  // 폴드 직전 카드 위치를 기억해 둔다
@@ -452,7 +469,7 @@ function render(){
    +(v.isHost&&p.bot&&v.phase!=='hand'?'<button class="kick" data-kick="'+i+'" aria-label="'+esc(p.name)+' 내보내기">×</button>':'')
    +(p.win?'<div class="winflag">승리</div>':'')
    +'<div class="n">'+esc(p.name)+(p.bot?'<span class="badge">봇</span>':'')+(p.host?'<span class="badge">방장</span>':'')+(p.connected?'':'<span class="badge">끊김</span>')+'</div>'
-   +'<div class="c">'+(p.chips>0||p.inHand?p.chips.toLocaleString():'칩 없음')+'</div>'+(p.chips>0?'<span class="stkside '+SIDE[k]+'">'+stk(p.chips,4,8)+'</span>':'')+(i===v.cur&&turnEnd?'<div class="tm" id="tm"></div>':'')+'</div>';
+   +'<div class="c">'+(p.chips>0||p.inHand?p.chips.toLocaleString():'칩 없음')+'</div>'+(p.chips>0?'<span class="stkside '+sideOf(k)+'">'+stk(p.chips,4,8)+'</span>':'')+(i===v.cur&&turnEnd?'<div class="tm" id="tm"></div>':'')+'</div>';
   sh+='<div class="'+cls+'" data-i="'+i+'" style="'+pos(k)+'">'+(k===0?plate+'<div class="tag">'+tag+'</div><div class="cards">'+cs+'</div>':'<div class="cards">'+cs+'</div>'+plate+'<div class="tag">'+tag+'</div>')+'</div>';
  }
  $('seats').innerHTML=sh;

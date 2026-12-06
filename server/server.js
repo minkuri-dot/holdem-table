@@ -82,7 +82,7 @@ async function api(req, res, route) {
   if (route === 'join') {
     const name = cleanName(b.name); if (!name) return json(res, 400, { error: '이름을 입력하세요.' });
     if (room.table.seats.some(p => p && p.name === name)) return json(res, 409, { error: '같은 이름이 이미 있습니다.' });
-    const r = join(room, name); return r ? json(res, 200, r) : json(res, 409, { error: '자리가 꽉 찼습니다 (최대 6명).' });
+    const r = join(room, name); return r ? json(res, 200, r) : json(res, 409, { error: '자리가 꽉 찼습니다 (최대 11명).' });
   }
   if (route !== 'cmd' && route !== 'check') return json(res, 404, { error: 'not found' });
   const id = room.tokens.get(String(b.token || '')), t = room.table;
