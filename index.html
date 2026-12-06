@@ -157,7 +157,7 @@ button:disabled{opacity:.4;cursor:default}
 </section>
 
 <section id="game" hidden>
-<div id="rot"><span class="ph">📱</span><b>가로로 돌려서 플레이하세요</b><span>세로 화면에서는 11명이 앉는 테이블이 너무 작아집니다.</span><button id="rotOk" type="button">그냥 세로로 볼게요</button></div>
+<div id="rot"><span class="ph">📱</span><b>가로로 돌려서 플레이하세요</b><span>세로 화면에서는 11명이 앉는 테이블이 너무 작아집니다.</span></div>
 <header>
  <h1>홀덤 테이블</h1>
  <div class="meta"><span>방 <b id="rCode"></b></span><span>핸드 <b id="hNo">-</b></span><span>블라인드 <b id="blind">-</b></span></div>
@@ -201,7 +201,6 @@ button:disabled{opacity:.4;cursor:default}
 <script src="engine.js"></script>
 <script>
 {
-document.getElementById('rotOk').onclick=()=>document.getElementById('rot').classList.add('off');
 const SU=['♠','♥','♦','♣'],RN={10:'10',11:'J',12:'Q',13:'K',14:'A'},MAX=11,PREFIX='holdem-tbl-v1-';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
