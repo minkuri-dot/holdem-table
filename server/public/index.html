@@ -320,12 +320,12 @@ function render(){
 }
 function info(){
  const v=V;if(!v)return'';const cur=v.seats[v.cur],s=Math.ceil((turnEnd-Date.now())/1000);
- if(v.turn)return'<b>내 차례</b> · 콜 금액 '+v.turn.toCall.toLocaleString()+(v.myHand?' · 현재 <b>'+esc(v.myHand)+'</b>':'')+(turnEnd?' · '+Math.max(0,s)+'초':'');
+ if(v.turn)return'<b>내 차례</b> · 콜 금액 '+v.turn.toCall.toLocaleString()+(v.myHand?' · 현재 <b>'+esc(v.myDesc||v.myHand)+'</b>':'')+(turnEnd?' · '+Math.max(0,s)+'초':'');
  if(v.phase==='lobby'){const n=v.seats.filter(Boolean).length;return n+'명 착석 · '+(v.isHost?(n<2?'친구를 초대하거나 봇을 추가하세요.':'준비되면 시작하세요.'):'방장이 시작하기를 기다리는 중')}
  if(v.phase==='over')return'<b>'+esc(v.result)+'</b>'+(v.isHost?' · 새 게임을 시작하세요.':'');
  if(v.phase==='between')return'<b>'+esc(v.result)+'</b> · 다음 핸드 '+Math.max(0,Math.ceil((nextEnd-Date.now())/1000))+'초 후';
- if(cur)return esc(cur.name)+' 차례'+(turnEnd?' · '+Math.max(0,s)+'초':'')+(v.myHand?' · 내 패 <b>'+esc(v.myHand)+'</b>':'');
- return'남은 카드를 공개합니다'+(v.myHand?' · 내 패 <b>'+esc(v.myHand)+'</b>':'');
+ if(cur)return esc(cur.name)+' 차례'+(turnEnd?' · '+Math.max(0,s)+'초':'')+(v.myHand?' · 내 패 <b>'+esc(v.myDesc||v.myHand)+'</b>':'');
+ return'남은 카드를 공개합니다'+(v.myHand?' · 내 패 <b>'+esc(v.myDesc||v.myHand)+'</b>':'');
 }
 function tick(){
  if(!V)return;$('info').innerHTML=info();

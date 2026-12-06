@@ -30,7 +30,25 @@ function eval5(c) {
 }
 const CMB = {};
 function combos(n) { if (CMB[n]) return CMB[n]; const o = [], rec = (s, a) => { if (a.length === 5) { o.push(a.slice()); return; } for (let i = s; i < n; i++) { a.push(i); rec(i + 1, a); a.pop(); } }; rec(0, []); return CMB[n] = o; }
-function best(cards) { let bv = -1, bc = null; for (const ix of combos(cards.length)) { const h = ix.map(i => cards[i]), v = eval5(h); if (v > bv) { bv = v; bc = h; } } return { v: bv, cards: bc, name: CAT[Math.floor(bv / 759375)] }; }
+const RL = r => r === 14 ? 'A' : r === 13 ? 'K' : r === 12 ? 'Q' : r === 11 ? 'J' : String(r);
+// 족보 이름에 어떤 숫자인지 덧붙인다: "K 원페어", "A 하이카드", "9 하이 스트레이트" …
+function describe(c5, cat) {
+  const rs = c5.map(x => x.r), cnt = {}; rs.forEach(r => cnt[r] = (cnt[r] || 0) + 1);
+  const g = Object.entries(cnt).map(([r, n]) => [+r, n]).sort((a, b) => b[1] - a[1] || b[0] - a[0]);
+  const top = Math.max(...rs), wheel = top === 14 && rs.includes(5) && rs.includes(2), st = wheel ? 5 : top;
+  switch (cat) {
+    case 0: return RL(top) + ' 하이카드';
+    case 1: return RL(g[0][0]) + ' 원페어';
+    case 2: return RL(g[0][0]) + '·' + RL(g[1][0]) + ' 투페어';
+    case 3: return RL(g[0][0]) + ' 트리플';
+    case 4: return RL(st) + ' 하이 스트레이트';
+    case 5: return RL(top) + ' 하이 플러시';
+    case 6: return RL(g[0][0]) + ' 풀하우스 (' + RL(g[1][0]) + ' 페어)';
+    case 7: return RL(g[0][0]) + ' 포카드';
+    default: return st === 14 ? '로열 플러시' : RL(st) + ' 하이 스트레이트 플러시';
+  }
+}
+function best(cards) { let bv = -1, bc = null; for (const ix of combos(cards.length)) { const h = ix.map(i => cards[i]), v = eval5(h); if (v > bv) { bv = v; bc = h; } } const cat = Math.floor(bv / 759375); return { v: bv, cards: bc, name: CAT[cat], desc: describe(bc, cat) }; }
 function equity(hand, bd, nOpp, iters) {
   const used = new Set(hand.concat(bd).map(cid)), rest = fullDeck().filter(c => !used.has(cid(c))), need = 5 - bd.length + 2 * nOpp;
   let win = 0;
@@ -233,14 +251,14 @@ class Table {
   }
   showdown() {
     this.street = 4; const con = this.seats.filter(p => live(p) && !p.folded);
-    con.forEach(p => { p.res = best(p.hand.concat(this.board)); p.last = p.res.name; this.addLog(p.name + ': ' + p.hand.map(fmt).join(' ') + ' — ' + p.res.name); });
+    con.forEach(p => { p.res = best(p.hand.concat(this.board)); p.last = p.res.desc; this.addLog(p.name + ': ' + p.hand.map(fmt).join(' ') + ' — ' + p.res.desc); });
     const lv = [...new Set(this.seats.filter(live).map(p => p.total).filter(t => t > 0))].sort((a, b) => a - b); let prev = 0;
     for (const L of lv) {
       let amt = 0; this.seats.forEach(p => { if (p) amt += Math.max(0, Math.min(p.total, L) - prev); }); prev = L;
       let el = con.filter(p => p.total >= L); if (!el.length) el = con;
       const top = Math.max(...el.map(p => p.res.v)); this.award(el.filter(p => p.res.v === top), amt);
     }
-    this.endHand('쇼다운: ' + con.filter(p => p.win).map(p => p.name + ' +' + p.won + ' (' + p.res.name + ')').join(', '), 7000);
+    this.endHand('쇼다운: ' + con.filter(p => p.win).map(p => p.name + ' +' + p.won + ' (' + p.res.desc + ')').join(', '), 7000);
   }
   endHand(msg, ms) {
     clearTimeout(this.timer);
@@ -296,7 +314,7 @@ class Table {
       const max = p.bet + p.chips;
       v.turn = { toCall: Math.min(this.curBet - p.bet, p.chips), allInCall: this.curBet - p.bet >= p.chips, curBet: this.curBet, min: Math.min(max, this.curBet + this.minRaise), max, canRaise: !p.acted && max > this.curBet && this.seats.some(q => q && q !== p && canAct(q)), sb: this.sb, bb: this.bb };
     }
-    if (p && live(p) && p.hand.length) v.myHand = this.board.length >= 3 ? best(p.hand.concat(this.board)).name : null;
+    if (p && live(p) && p.hand.length) { const b = this.board.length >= 3 ? best(p.hand.concat(this.board)) : null; v.myHand = b ? b.name : null; v.myDesc = b ? b.desc : null; }
     return v;
   }
   // 방장 이어받기용: 게임 전체 상태를 직렬화/복원한다 (타이머는 복원 후 resume()으로 다시 건다)
