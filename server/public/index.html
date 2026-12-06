@@ -83,12 +83,12 @@ button:disabled{opacity:.4;cursor:default}
 @media(prefers-reduced-motion:reduce){.winflag{animation:none}}
 .seat.empty .plate{background:#00000033;color:var(--mute);font-size:13px;border-style:dashed}
 .tag{font-size:13px;background:#00000066;border-radius:999px;padding:1px 10px;white-space:nowrap;min-height:21px}.tag:empty{visibility:hidden}
-.bet{display:inline-flex;align-items:flex-end;gap:5px;font-weight:700}.bet .stk{--sw:11px;--sh:3px}
+.bet{display:inline-flex;align-items:flex-end;gap:5px;font-weight:700}.bet .stk{--sw:32px;--sh:9px}
 /* 칩 더미: 가격별 색 (100 흰 · 500 빨강 · 1,000 파랑 · 5,000 초록 · 10,000 검정 · 50,000 보라) */
 .stk{display:inline-flex;align-items:flex-end;gap:2px;vertical-align:bottom}
 .stk .col{display:flex;flex-direction:column-reverse}
-.stk i{display:block;width:var(--sw,18px);height:var(--sh,5px);margin-top:-1px;border-radius:2px;background:repeating-linear-gradient(90deg,var(--s) 0 2px,transparent 2px 4px),var(--c);box-shadow:inset 0 0 0 1px #0007,0 1px 0 #000a}
-.pot .stk{--sw:13px;--sh:3px;margin-right:6px}
+.stk i{display:block;width:var(--sw,26px);height:var(--sh,7px);margin-top:-1px;border-radius:2px;background:repeating-linear-gradient(90deg,var(--s) 0 2px,transparent 2px 4px),var(--c);box-shadow:inset 0 0 0 1px #0007,0 1px 0 #000a}
+.pot .stk{--sw:30px;--sh:8px;margin-right:6px}
 .stkside{position:absolute;bottom:3px;pointer-events:none}
 .stkside.l{right:calc(100% + 6px)}.stkside.r{left:calc(100% + 6px)}
 .btn-d{position:absolute;top:-10px;left:-12px;width:24px;height:24px;border-radius:50%;background:var(--ivory);color:#111;font:700 12px/24px sans-serif;text-align:center;box-shadow:0 2px 4px #0008;z-index:3}
@@ -122,7 +122,7 @@ button:disabled{opacity:.4;cursor:default}
  .plate{min-width:0;padding:3px 8px}.plate .n{max-width:72px}
  .seat .card{--cw:26px}.seat.me .card{--cw:40px}
  .tag{font-size:12px;padding:0 6px}
- .stkside{--sw:9px;--sh:3px}.cb{width:44px;height:44px;font-size:11px;border-width:3px}.chipbtns{gap:10px 12px}
+ .stkside{--sw:15px;--sh:5px}.bet .stk{--sw:22px;--sh:7px}.cb{width:44px;height:44px;font-size:11px;border-width:3px}.chipbtns{gap:10px 12px}
  .deck{--cw:24px;right:auto;left:4px;top:auto;bottom:calc(100% + 6px)}
 }
 </style>
