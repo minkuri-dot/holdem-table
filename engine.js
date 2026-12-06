@@ -6,7 +6,8 @@ const randomHex = n => { const a = new Uint8Array(n); C.getRandomValues(a); retu
 
 const SU = ['♠', '♥', '♦', '♣'], RN = { 10: '10', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 const CAT = ['하이카드', '원페어', '투페어', '트리플', '스트레이트', '플러시', '풀하우스', '포카드', '스트레이트 플러시'];
-const BL = [[10, 20], [15, 30], [25, 50], [50, 100], [75, 150], [100, 200], [150, 300], [200, 400], [300, 600], [500, 1000], [1000, 2000]];
+// 블라인드 단계 (10핸드마다 한 단계). 시작 칩 100,000 기준으로 처음 100BB 깊이에서 시작한다
+const BL = [[500, 1000], [1000, 2000], [1500, 3000], [2500, 5000], [5000, 10000], [7500, 15000], [10000, 20000], [15000, 30000], [20000, 40000], [30000, 60000], [50000, 100000]];
 const BOT_NAMES = ['민준', '서연', '지호', '하은', '도윤', '수아'];
 const MAX = 6, HANDS_PER_LEVEL = 10;
 
@@ -42,6 +43,37 @@ function equity(hand, bd, nOpp, iters) {
   return win / iters;
 }
 
+// 시작 핸드 169가지를 '상대 1명이 무작위 핸드일 때의 승률' 순으로 정렬한 순위 (몬테카를로, 핸드당 250만 판).
+// 같은 방식으로 계산한 공개 순위표와 상위권이 일치한다 (AA 85.2%, KK 82.4%, QQ 79.9% … 32o 32.3%).
+const HAND_ORDER = (
+  'AA KK QQ JJ TT 99 88 AKs 77 AQs AJs AKo ATs ' +
+  'AQo AJo KQs 66 A9s ATo KJs A8s KTs KQo A7s A9o KJo ' +
+  '55 QJs K9s A5s A6s A8o KTo QTs A4s A7o K8s A3s QJo ' +
+  'K9o A5o A6o Q9s K7s JTs A2s QTo 44 A4o K6s Q8s K8o ' +
+  'A3o K5s J9s Q9o JTo K7o K4s A2o Q7s K6o K3s T9s J8s ' +
+  '33 Q6s Q8o K5o J9o K2s Q5s T8s J7s K4o Q4s Q7o T9o ' +
+  'J8o K3o Q6o Q3s 98s T7s J6s K2o 22 Q2s Q5o J5s J7o ' +
+  'T8o 97s Q4o J4s T6s J3s Q3o 98o T7o 87s J6o 96s J2s ' +
+  'Q2o T5s J5o T4s 97o 86s J4o T6o 95s T3s 76s J3o 87o ' +
+  'T2s 85s 96o J2o T5o 94s 75s T4o 93s 86o 65s 84s 95o ' +
+  'T3o 92s 76o 74s T2o 85o 54s 64s 83s 94o 75o 82s 73s ' +
+  '93o 65o 53s 63s 84o 92o 43s 74o 54o 72s 64o 52s 62s ' +
+  '83o 82o 42s 73o 53o 63o 32s 43o 72o 52o 62o 42o 32o'
+).split(' ');
+const HAND_INFO = (() => {
+  const m = {}; let cum = 0;
+  HAND_ORDER.forEach((k, i) => { cum += k.length === 2 ? 6 : k[2] === 's' ? 4 : 12; m[k] = { rank: i + 1, topPct: cum / 1326 * 100 }; });
+  return m;
+})();
+const RK = '23456789TJQKA';
+// 내 두 장 → { key:'AKs', rank:4, of:169, topPct:3.5 }
+function startingRank(c1, c2) {
+  if (!c1 || !c2) return null;
+  const hi = Math.max(c1.r, c2.r), lo = Math.min(c1.r, c2.r);
+  const key = RK[hi - 2] + RK[lo - 2] + (hi === lo ? '' : c1.s === c2.s ? 's' : 'o');
+  const i = HAND_INFO[key]; return i ? { key, rank: i.rank, of: HAND_ORDER.length, topPct: i.topPct } : null;
+}
+
 const live = p => p && p.inHand;
 const canAct = p => live(p) && !p.folded && !p.allIn;
 
@@ -50,7 +82,7 @@ class Table {
     Object.assign(this, {
       code, onChange, seats: Array(MAX).fill(null), phase: 'lobby', handNo: 0, dealer: -1, board: [], deck: [],
       cur: -1, curBet: 0, minRaise: 20, sb: 10, bb: 20, street: 0, log: [], result: '', timer: null, deadline: 0, nextAt: 0,
-      startChips: 1000, turnSecs: +opts.turnSecs > 0 ? +opts.turnSecs : 30, host: null, fast: !!opts.fast,
+      startChips: 100000, turnSecs: +opts.turnSecs > 0 ? +opts.turnSecs : 30, host: null, fast: !!opts.fast,
     });
   }
   changed() { if (this.onChange) this.onChange(); }
@@ -293,5 +325,5 @@ class Table {
   destroy() { clearTimeout(this.timer); this.onChange = null; }
 }
 
-const API = { Table, best, eval5, equity, MAX, randomHex };
+const API = { Table, best, eval5, equity, startingRank, HAND_ORDER, MAX, randomHex };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else globalThis.HoldemEngine = API;

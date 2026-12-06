@@ -98,7 +98,7 @@ async function api(req, res, route) {
       if (!isHost) err = '방장만 할 수 있습니다.'; else if (!s || !s.bot) err = '봇만 내보낼 수 있습니다.'; else t.remove(b.seat | 0); break;
     }
     case 'start': if (!isHost) err = '방장만 시작할 수 있습니다.'; else if (t.phase === 'hand' || t.phase === 'between') err = '이미 진행 중입니다.'; else if (t.phase === 'over' && b.reset) t.restart(); else { t.newHand(); } break;
-    case 'chips': if (!isHost || t.phase !== 'lobby' || t.handNo) err = '게임 시작 전 방장만 바꿀 수 있습니다.'; else { const v = Math.max(100, Math.min(100000, b.value | 0)); t.startChips = v; t.seats.forEach(p => { if (p) p.chips = v; }); t.changed(); } break;
+    case 'chips': if (!isHost || t.phase !== 'lobby' || t.handNo) err = '게임 시작 전 방장만 바꿀 수 있습니다.'; else { const v = Math.max(10000, Math.min(10000000, b.value | 0)); t.startChips = v; t.seats.forEach(p => { if (p) p.chips = v; }); t.changed(); } break;
     case 'rebuy': if (!t.rebuy(me)) err = '칩이 0일 때, 핸드 밖에서만 리바이할 수 있습니다.'; break;
     case 'leave': t.remove(me); for (const [k, v] of room.tokens) if (v === id) room.tokens.delete(k); break;
     default: err = '알 수 없는 명령';
